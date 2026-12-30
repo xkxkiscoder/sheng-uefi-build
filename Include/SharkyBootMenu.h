@@ -546,76 +546,27 @@ SharkyMapBgCoord256 (
   *OutY256 = (sharky_i32)V256;
 }
 
-/* Bilinear sample of gSharkyBgPixels at Q8.8 coordinates (U256, V256) -> 0x00RRGGBB. */
+/* Solid canvas background: no wallpaper bitmap is sampled. */
 static inline sharky_u32
 SharkySampleBgBilinear256 (sharky_i32 U256, sharky_i32 V256)
 {
-  sharky_i32 MaxX = (sharky_i32)((SHARKY_BG_WIDTH  - 1u) << 8);
-  sharky_i32 MaxY = (sharky_i32)((SHARKY_BG_HEIGHT - 1u) << 8);
-  if (U256 < 0)    { U256 = 0; }
-  if (U256 > MaxX) { U256 = MaxX; }
-  if (V256 < 0)    { V256 = 0; }
-  if (V256 > MaxY) { V256 = MaxY; }
-
-  sharky_u32 X0 = (sharky_u32)(U256 >> 8);
-  sharky_u32 Y0 = (sharky_u32)(V256 >> 8);
-  sharky_u32 X1 = (X0 + 1u < SHARKY_BG_WIDTH)  ? (X0 + 1u) : (SHARKY_BG_WIDTH  - 1u);
-  sharky_u32 Y1 = (Y0 + 1u < SHARKY_BG_HEIGHT) ? (Y0 + 1u) : (SHARKY_BG_HEIGHT - 1u);
-  sharky_u32 Fx = (sharky_u32)(U256 & 0xFF);
-  sharky_u32 Fy = (sharky_u32)(V256 & 0xFF);
-  sharky_u32 Ix = 256u - Fx;
-  sharky_u32 Iy = 256u - Fy;
-
-  sharky_u32 Row0 = Y0 * SHARKY_BG_WIDTH;
-  sharky_u32 Row1 = Y1 * SHARKY_BG_WIDTH;
-  sharky_u32 C00 = SharkyUnpackRgb565 (gSharkyBgPixels[Row0 + X0]);
-  sharky_u32 C10 = SharkyUnpackRgb565 (gSharkyBgPixels[Row0 + X1]);
-  sharky_u32 C01 = SharkyUnpackRgb565 (gSharkyBgPixels[Row1 + X0]);
-  sharky_u32 C11 = SharkyUnpackRgb565 (gSharkyBgPixels[Row1 + X1]);
-
-  sharky_u32 R0 = ((C00 >> 16) & 0xFFu) * Ix + ((C10 >> 16) & 0xFFu) * Fx;
-  sharky_u32 R1 = ((C01 >> 16) & 0xFFu) * Ix + ((C11 >> 16) & 0xFFu) * Fx;
-  sharky_u32 R  = (R0 * Iy + R1 * Fy + 32768u) >> 16;
-
-  sharky_u32 G0 = ((C00 >> 8) & 0xFFu) * Ix + ((C10 >> 8) & 0xFFu) * Fx;
-  sharky_u32 G1 = ((C01 >> 8) & 0xFFu) * Ix + ((C11 >> 8) & 0xFFu) * Fx;
-  sharky_u32 G  = (G0 * Iy + G1 * Fy + 32768u) >> 16;
-
-  sharky_u32 B0 = (C00 & 0xFFu) * Ix + (C10 & 0xFFu) * Fx;
-  sharky_u32 B1 = (C01 & 0xFFu) * Ix + (C11 & 0xFFu) * Fx;
-  sharky_u32 B  = (B0 * Iy + B1 * Fy + 32768u) >> 16;
-
-  return (R << 16) | (G << 8) | B;
+  (void)U256; (void)V256;
+  return SHARKY_COL_CANVAS;
 }
 
-/* Real-time 8-tap isotropic frosted-glass backdrop blur (~18px smooth optical blur on 3048x2032). */
+/* Solid glass tint (no backdrop wallpaper blur). */
 static inline sharky_u32
 SharkySampleBgGlass256 (sharky_i32 U256, sharky_i32 V256)
 {
-  const sharky_i32 Ra = 640; /* 2.50 bg texels (~10px axial on 3048x2032) */
-  const sharky_i32 Rd = 768; /* 3.00 bg texels (~17px diagonal on 3048x2032) */
-  sharky_u32 S0 = SharkySampleBgBilinear256 (U256 - Ra, V256);
-  sharky_u32 S1 = SharkySampleBgBilinear256 (U256 + Ra, V256);
-  sharky_u32 S2 = SharkySampleBgBilinear256 (U256,      V256 - Ra);
-  sharky_u32 S3 = SharkySampleBgBilinear256 (U256,      V256 + Ra);
-  sharky_u32 S4 = SharkySampleBgBilinear256 (U256 - Rd, V256 - Rd);
-  sharky_u32 S5 = SharkySampleBgBilinear256 (U256 + Rd, V256 - Rd);
-  sharky_u32 S6 = SharkySampleBgBilinear256 (U256 - Rd, V256 + Rd);
-  sharky_u32 S7 = SharkySampleBgBilinear256 (U256 + Rd, V256 + Rd);
-  sharky_u32 R = (((S0 >> 16) & 0xFFu) + ((S1 >> 16) & 0xFFu) + ((S2 >> 16) & 0xFFu) + ((S3 >> 16) & 0xFFu) +
-                  ((S4 >> 16) & 0xFFu) + ((S5 >> 16) & 0xFFu) + ((S6 >> 16) & 0xFFu) + ((S7 >> 16) & 0xFFu) + 4u) >> 3;
-  sharky_u32 G = (((S0 >> 8)  & 0xFFu) + ((S1 >> 8)  & 0xFFu) + ((S2 >> 8)  & 0xFFu) + ((S3 >> 8)  & 0xFFu) +
-                  ((S4 >> 8)  & 0xFFu) + ((S5 >> 8)  & 0xFFu) + ((S6 >> 8)  & 0xFFu) + ((S7 >> 8)  & 0xFFu) + 4u) >> 3;
-  sharky_u32 B = ((S0 & 0xFFu)         + (S1 & 0xFFu)         + (S2 & 0xFFu)         + (S3 & 0xFFu) +
-                  (S4 & 0xFFu)         + (S5 & 0xFFu)         + (S6 & 0xFFu)         + (S7 & 0xFFu)         + 4u) >> 3;
-  return (R << 16) | (G << 8) | B;
+  (void)U256; (void)V256;
+  return SHARKY_COL_CANVAS;
 }
 
-/* Fill an arbitrary screen rectangle with exact bilinear-upscaled starry-night wallpaper pixels. */
+/* Fill a screen rectangle with the solid canvas color (no wallpaper). */
 static inline void
 SharkyFillBgRect (const SHARKY_FB *Fb, sharky_i32 X, sharky_i32 Y, sharky_i32 W, sharky_i32 H)
 {
-  if (Fb == NULL || Fb->Pixels == NULL || W <= 0 || H <= 0 || Fb->Width == 0u || Fb->Height == 0u) {
+  if (Fb == NULL || Fb->Pixels == NULL || W <= 0 || H <= 0) {
     return;
   }
   sharky_i32 X0 = (X < 0) ? 0 : X;
@@ -625,62 +576,11 @@ SharkyFillBgRect (const SHARKY_FB *Fb, sharky_i32 X, sharky_i32 Y, sharky_i32 W,
   if (X1 > (sharky_i32)Fb->Width)  { X1 = (sharky_i32)Fb->Width; }
   if (Y1 > (sharky_i32)Fb->Height) { Y1 = (sharky_i32)Fb->Height; }
   if (X0 >= X1 || Y0 >= Y1) { return; }
-
-  /* Precompute linear U/V mapping parameters outside the inner pixel loop for max speed */
-  sharky_i64 MaxX = ((sharky_i64)(SHARKY_BG_WIDTH  - 1u)) << 8;
-  sharky_i64 MaxY = ((sharky_i64)(SHARKY_BG_HEIGHT - 1u)) << 8;
-  sharky_i64 OffX = 0, OffY = 0, SpanX = MaxX, SpanY = MaxY;
-  if ((sharky_u64)Fb->Width * (sharky_u64)SHARKY_BG_HEIGHT >= (sharky_u64)Fb->Height * (sharky_u64)SHARKY_BG_WIDTH) {
-    SpanY = (MaxX * (sharky_i64)Fb->Height) / (sharky_i64)Fb->Width;
-    if (SpanY > MaxY) { SpanY = MaxY; }
-    OffY = (MaxY - SpanY) >> 1;
-  } else {
-    SpanX = (MaxY * (sharky_i64)Fb->Width) / (sharky_i64)Fb->Height;
-    if (SpanX > MaxX) { SpanX = MaxX; }
-    OffX = (MaxX - SpanX) >> 1;
-  }
-  sharky_i64 DenX = (Fb->Width  > 1u) ? (sharky_i64)(Fb->Width  - 1u) : 1;
-  sharky_i64 DenY = (Fb->Height > 1u) ? (sharky_i64)(Fb->Height - 1u) : 1;
-
+  sharky_u32 Px = SharkyPackHex (Fb->Format, SHARKY_COL_CANVAS);
   for (sharky_i32 Py = Y0; Py < Y1; Py++) {
     sharky_u32 *Row = Fb->Pixels + (sharky_usize)Py * (sharky_usize)Fb->Stride;
-    sharky_i64 V256 = OffY + ((sharky_i64)Py * SpanY) / DenY;
-    if (V256 < 0)    { V256 = 0; }
-    if (V256 > MaxY) { V256 = MaxY; }
-    sharky_u32 Sy0 = (sharky_u32)(V256 >> 8);
-    sharky_u32 Sy1 = (Sy0 + 1u < SHARKY_BG_HEIGHT) ? (Sy0 + 1u) : (SHARKY_BG_HEIGHT - 1u);
-    sharky_u32 Fy  = (sharky_u32)(V256 & 0xFF);
-    sharky_u32 Iy  = 256u - Fy;
-    const sharky_u16 *Src0 = gSharkyBgPixels + (sharky_usize)Sy0 * SHARKY_BG_WIDTH;
-    const sharky_u16 *Src1 = gSharkyBgPixels + (sharky_usize)Sy1 * SHARKY_BG_WIDTH;
-
-    for (sharky_i32 Px = X0; Px < X1; Px++) {
-      sharky_i64 U256 = OffX + ((sharky_i64)Px * SpanX) / DenX;
-      if (U256 < 0)    { U256 = 0; }
-      if (U256 > MaxX) { U256 = MaxX; }
-      sharky_u32 Sx0 = (sharky_u32)(U256 >> 8);
-      sharky_u32 Sx1 = (Sx0 + 1u < SHARKY_BG_WIDTH) ? (Sx0 + 1u) : (SHARKY_BG_WIDTH - 1u);
-      sharky_u32 Fx  = (sharky_u32)(U256 & 0xFF);
-      sharky_u32 Ix  = 256u - Fx;
-
-      sharky_u32 C00 = SharkyUnpackRgb565 (Src0[Sx0]);
-      sharky_u32 C10 = SharkyUnpackRgb565 (Src0[Sx1]);
-      sharky_u32 C01 = SharkyUnpackRgb565 (Src1[Sx0]);
-      sharky_u32 C11 = SharkyUnpackRgb565 (Src1[Sx1]);
-
-      sharky_u32 R0 = ((C00 >> 16) & 0xFFu) * Ix + ((C10 >> 16) & 0xFFu) * Fx;
-      sharky_u32 R1 = ((C01 >> 16) & 0xFFu) * Ix + ((C11 >> 16) & 0xFFu) * Fx;
-      sharky_u8  R  = (sharky_u8)((R0 * Iy + R1 * Fy + 32768u) >> 16);
-
-      sharky_u32 G0 = ((C00 >> 8) & 0xFFu) * Ix + ((C10 >> 8) & 0xFFu) * Fx;
-      sharky_u32 G1 = ((C01 >> 8) & 0xFFu) * Ix + ((C11 >> 8) & 0xFFu) * Fx;
-      sharky_u8  G  = (sharky_u8)((G0 * Iy + G1 * Fy + 32768u) >> 16);
-
-      sharky_u32 B0 = (C00 & 0xFFu) * Ix + (C10 & 0xFFu) * Fx;
-      sharky_u32 B1 = (C01 & 0xFFu) * Ix + (C11 & 0xFFu) * Fx;
-      sharky_u8  B  = (sharky_u8)((B0 * Iy + B1 * Fy + 32768u) >> 16);
-
-      Row[Px] = SharkyPackRgb (Fb->Format, R, G, B);
+    for (sharky_i32 Xp = X0; Xp < X1; Xp++) {
+      Row[Xp] = Px;
     }
   }
 }
@@ -2183,7 +2083,7 @@ SharkyInitMenuSpec (SHARKY_MENU_SPEC *Spec, sharky_u32 LangEn)
   Spec->LangEn = LangEn ? 1u : 0u;
   Spec->KeyboardReady = 0u;
   Spec->ItemCount = 0u;
-  SharkyCopyUtf8 (Spec->BrandName, sizeof (Spec->BrandName), "幻梦OuO");
+  Spec->BrandName[0] = '\0';
   Spec->ClockText[0] = '\0';
   if (Spec->LangEn) {
     SharkyCopyUtf8 (Spec->Title, sizeof (Spec->Title), "Select Operating System");
@@ -2874,8 +2774,8 @@ SharkyMenuRenderRich (
   /* 2. Top Header Bar: top-left Avatar + "幻梦OuO", top-right Clock + divider + minimalist icons */
   {
     sharky_i32 TopCy = L->AvatarRect.Y + L->AvatarRect.H / 2;
-    SharkyDrawBrandAvatar (Fb, L->AvatarRect.X, L->AvatarRect.Y, L->AvatarRect.W, L->ScaleNum, L->ScaleDen);
     if (L->Spec.BrandName[0] != '\0') {
+      SharkyDrawBrandAvatar (Fb, L->AvatarRect.X, L->AvatarRect.Y, L->AvatarRect.W, L->ScaleNum, L->ScaleDen);
       sharky_i32 BrandX = L->AvatarRect.X + L->AvatarRect.W + SharkyScaleI32 (26, L->ScaleNum, L->ScaleDen);
       (void)SharkyDrawUtf8Text (Fb, &gSharkyFontLg, L->Spec.BrandName, BrandX, TopCy,
                                 SharkyScaleI32 (640, L->ScaleNum, L->ScaleDen), 0u,
